@@ -23,9 +23,19 @@ if [[ -d /etc/nginx/sites-available ]]; then
   DEST_ENABLED=/etc/nginx/sites-enabled/weknora.conf
   "${SUDO[@]}" cp "${SRC}" "${DEST_AVAIL}"
   "${SUDO[@]}" ln -sfn "${DEST_AVAIL}" "${DEST_ENABLED}"
+  # 内网 IP 访问时，默认站点会抢走 80，必须关掉
+  if [[ -e /etc/nginx/sites-enabled/default ]]; then
+    "${SUDO[@]}" rm -f /etc/nginx/sites-enabled/default
+    log "已禁用 sites-enabled/default"
+  fi
 elif [[ -d /etc/nginx/conf.d ]]; then
   DEST=/etc/nginx/conf.d/weknora.conf
   "${SUDO[@]}" cp "${SRC}" "${DEST}"
+  if [[ -f /etc/nginx/conf.d/default.conf ]]; then
+    "${SUDO[@]}" mv /etc/nginx/conf.d/default.conf \
+      /etc/nginx/conf.d/default.conf.disabled
+    log "已禁用 conf.d/default.conf"
+  fi
 else
   die "未找到 /etc/nginx/sites-available 或 conf.d"
 fi

@@ -25,7 +25,7 @@ REQUIRED_IMAGES=(
   "registry.cn-beijing.aliyuncs.com/gov-claw/tree-rag-ui:${WEKNORA_VERSION}"
   "registry.cn-beijing.aliyuncs.com/gov-claw/tree-rag-app:${WEKNORA_VERSION}"
   "registry.cn-beijing.aliyuncs.com/gov-claw/tree-rag-docreader:${WEKNORA_VERSION}"
-  "paradedb/paradedb:v0.22.2-pg17"
+  "paradedb/paradedb:v0.24.2-pg17"
   "redis:7.0-alpine"
 )
 
