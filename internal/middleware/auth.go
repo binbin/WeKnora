@@ -63,6 +63,8 @@ var noAuthAPI = map[string][]string{
 	// OpenAI-compatible chat completions authenticate via PublishAPIKeyAuth
 	// (Authorization: Bearer wkpub_…), not the global JWT / X-API-Key path.
 	"/api/v1/chat/completions": {"POST"},
+	// Read-only citation lookup for the same publish keys.
+	"/api/v1/chat/chunks/*": {"GET"},
 }
 
 // 检查请求是否在无需认证的API列表中

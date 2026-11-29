@@ -476,6 +476,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewGuestLinkChannelHandler))
 	must(container.Provide(handler.NewAgentPublishAPIKeyHandler))
 	must(container.Provide(handler.NewOpenAPIChatHandler))
+	must(container.Provide(handler.NewOpenAPIChunkHandler))
 	must(container.Provide(handler.NewTreeRAGCloudHandler))
 	logger.Debugf(ctx, "[Container] HTTP handlers registered")
 

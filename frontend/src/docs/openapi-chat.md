@@ -7,6 +7,7 @@
 | 方法 | 路径 | 描述 |
 | ---- | ---- | ---- |
 | POST | `/chat/completions` | OpenAI 兼容聊天补全（非流式 / SSE 流式） |
+| GET | `/chat/chunks/{chunk_id}` | 读取回答引用的知识片段正文（只读） |
 
 ## 创建密钥
 
@@ -155,11 +156,36 @@ data: [DONE]
 流式请求在已写出 SSE 头之后若失败，可能先推送一条 JSON `error` 事件，再以
 `data: [DONE]` 结束。
 
+## 读取引用片段
+
+回答正文中的 `<kb doc="…" chunk_id="…" kb_id="…" />` 标注了引用来源。用同一把
+`wkpub_` 密钥即可读取该片段正文：
+
+```bash
+curl 'http://localhost:8080/api/v1/chat/chunks/{chunk_id}' \
+  -H 'Authorization: Bearer wkpub_YOUR_KEY'
+```
+
+```json
+{
+  "id": "…",
+  "knowledge_id": "…",
+  "knowledge_base_id": "…",
+  "knowledge_title": "文件汇编.pdf",
+  "chunk_index": 3,
+  "content": "片段正文"
+}
+```
+
+访问范围与对话一致：仅限密钥所属空间，且在绑定智能体可检索的知识库内
+（`selected` 模式仅限所选知识库，`none` 模式不可读）。越权与不存在统一返回
+`404 chunk_not_found`，避免探测其他空间的片段 ID。
+
 ## 与空间 API 的区别
 
 | | 发布渠道 API Key | 空间 API Key |
 |--|------------------|--------------|
 | 创建位置 | 智能体 → 发布渠道 → API | 账户 / 空间集成设置 |
 | 请求头 | `Authorization: Bearer wkpub_…` | `X-API-Key: …` |
-| 能力范围 | 仅本智能体的 `/chat/completions` | 知识库、会话等管理与集成 API |
+| 能力范围 | 仅本智能体的 `/chat/completions` 与 `/chat/chunks/{id}` | 知识库、会话等管理与集成 API |
 | 互用 | 不可用空间 key 调本路由 | 不可用 `wkpub_` 调空间路由 |

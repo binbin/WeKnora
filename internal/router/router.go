@@ -138,6 +138,7 @@ type RouterParams struct {
 	AgentPublishAPIKeyHandler    *handler.AgentPublishAPIKeyHandler
 	AgentPublishAPIKeyService    interfaces.AgentPublishAPIKeyService
 	OpenAPIChatHandler           *handler.OpenAPIChatHandler
+	OpenAPIChunkHandler          *handler.OpenAPIChunkHandler
 	RedisClient                  *redis.Client
 	DataSourceHandler            *handler.DataSourceHandler
 	DataSourceCredentialsHandler *handler.DataSourceCredentialsHandler
@@ -227,6 +228,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 	RegisterOpenAPIChatRoutes(
 		r,
 		params.OpenAPIChatHandler,
+		params.OpenAPIChunkHandler,
 		params.AgentPublishAPIKeyService,
 		params.TenantService,
 	)
@@ -564,24 +566,25 @@ func RegisterAgentPublishAPIKeyRoutes(
 	}
 }
 
-// RegisterOpenAPIChatRoutes wires POST /api/v1/chat/completions with
-// PublishAPIKeyAuth. Must stay outside JWT Auth (and match noAuthAPI).
-
+// RegisterOpenAPIChatRoutes wires POST /api/v1/chat/completions and the
+// citation lookup GET /api/v1/chat/chunks/:chunk_id with PublishAPIKeyAuth.
+// Must stay outside JWT Auth (and match noAuthAPI).
 func RegisterOpenAPIChatRoutes(
 	r *gin.Engine,
 	chatHandler *handler.OpenAPIChatHandler,
+	chunkHandler *handler.OpenAPIChunkHandler,
 	publishKeySvc interfaces.AgentPublishAPIKeyService,
 	tenantSvc interfaces.TenantService,
 ) {
 	if chatHandler == nil || publishKeySvc == nil || tenantSvc == nil {
 		return
 	}
+	publishAuth := middleware.PublishAPIKeyAuth(publishKeySvc, tenantSvc)
 	openapi := r.Group("/api/v1")
-	openapi.POST(
-		"/chat/completions",
-		middleware.PublishAPIKeyAuth(publishKeySvc, tenantSvc),
-		chatHandler.ChatCompletions,
-	)
+	openapi.POST("/chat/completions", publishAuth, chatHandler.ChatCompletions)
+	if chunkHandler != nil {
+		openapi.GET("/chat/chunks/:chunk_id", publishAuth, chunkHandler.GetChunk)
+	}
 }
 
 // RegisterIMRoutes registers IM callback routes.
