@@ -12,7 +12,9 @@ ARG TARGETARCH
 RUN bash scripts/build_browserskill.sh /opt/weknora/browserskill "${TARGETOS}/${TARGETARCH}"
 
 # Build stage
-FROM golang:1.26-bookworm AS builder
+# Pinned to the digest CI last built with (go1.26.0). Newer 1.26.x patch releases
+# reject the LLVM-bitcode static archive that anydoc ships, breaking the -tags anydoc link.
+FROM golang:1.26-bookworm@sha256:d9c68c2c51161e12fd77e4c6320687c9cd86e1af1e3ad6e6cd63ff970641453c AS builder
 
 WORKDIR /app
 
