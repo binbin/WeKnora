@@ -51,7 +51,7 @@ jobs:
             "${REGISTRY}/${IMAGE_NAMESPACE}/tree-rag-ui:${TAG}"
             "${REGISTRY}/${IMAGE_NAMESPACE}/tree-rag-app:${TAG}"
             "${REGISTRY}/${IMAGE_NAMESPACE}/tree-rag-docreader:${TAG}"
-            "paradedb/paradedb:v0.22.2-pg17"
+            "paradedb/paradedb:v0.24.2-pg17"
             "redis:7.0-alpine"
           )
           : > offline-images/manifest.txt

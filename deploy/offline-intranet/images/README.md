@@ -7,7 +7,7 @@
 - `registry.cn-beijing.aliyuncs.com_gov-claw_tree-rag-ui_v0.8.25.tar`
 - `registry.cn-beijing.aliyuncs.com_gov-claw_tree-rag-app_v0.8.25.tar`
 - `registry.cn-beijing.aliyuncs.com_gov-claw_tree-rag-docreader_v0.8.25.tar`
-- `paradedb_paradedb_v0.22.2-pg17.tar`
+- `paradedb_paradedb_v0.24.2-pg17.tar`
 - `redis_7.0-alpine.tar`
 - `manifest-v0.8.25.txt`
 - `treerag-images-v0.8.25-linux-amd64.tar.gz`（可选汇总包）

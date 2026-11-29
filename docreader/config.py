@@ -79,11 +79,12 @@ def load_config() -> DocReaderConfig:
     """Load config from environment variables (lightweight version)."""
 
     grpc_max_workers = _get_int(["DOCREADER_GRPC_MAX_WORKERS", "GRPC_MAX_WORKERS"], 4)
-    grpc_max_file_size_mb = (
-        _get_int(["DOCREADER_GRPC_MAX_FILE_SIZE_MB", "MAX_FILE_SIZE_MB"], 50)
-        * 1024
-        * 1024
+    # Env is MB; convert to bytes for gRPC. Cap below 2^31-1 to avoid OverflowError.
+    _max_mb = _get_int(
+        ["DOCREADER_GRPC_MAX_FILE_SIZE_MB", "MAX_FILE_SIZE_MB"], 50
     )
+    _grpc_max_mb = min(max(_max_mb, 1), 1024)
+    grpc_max_file_size_mb = _grpc_max_mb * 1024 * 1024
     grpc_port = _get_int(["DOCREADER_GRPC_PORT", "PORT"], 50051)
     docx_max_pages = _get_int(["DOCREADER_DOCX_MAX_PAGES"], 0)
     markitdown_max_workers = _get_int(["DOCREADER_MARKITDOWN_MAX_WORKERS"], 1)

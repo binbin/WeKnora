@@ -36,7 +36,8 @@ services:
       - docreader-tmp:/tmp/docreader:ro
       - ./config/config.yaml:/app/config/config.yaml:ro
       - ./config/builtin_models.yaml:/app/config/builtin_models.yaml:ro
-      - ./skills/preloaded:/app/skills/preloaded:ro
+      # 必须可写：entrypoint 会把镜像内 _builtin skills 合并进此目录
+      - ./skills/preloaded:/app/skills/preloaded
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
       interval: 30s
@@ -113,16 +114,18 @@ services:
       - TZ=${TZ:-Asia/Shanghai}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - DOCREADER_IMAGE_OUTPUT_DIR=/tmp/docreader
+      # 单位是 MB；代码内会再 *1024*1024 传给 gRPC。勿超过约 2000，否则 OverflowError
       - MAX_FILE_SIZE_MB=${MAX_FILE_SIZE_MB:-50}
+      - DOCREADER_GRPC_MAX_FILE_SIZE_MB=${DOCREADER_GRPC_MAX_FILE_SIZE_MB:-${MAX_FILE_SIZE_MB:-50}}
       - SSRF_WHITELIST=${SSRF_WHITELIST:-}
       - SSRF_WHITELIST_EXTRA=${SSRF_WHITELIST_EXTRA:-}
       - DOCREADER_GRPC_PORT=50051
     healthcheck:
       test: ["CMD", "grpc_health_probe", "-addr=localhost:50051"]
-      interval: 30s
+      interval: 15s
       timeout: 10s
-      retries: 3
-      start_period: 60s
+      retries: 12
+      start_period: 180s
     networks:
       - TreeRAG-network
     restart: unless-stopped
@@ -130,22 +133,30 @@ services:
       - "host.docker.internal:host-gateway"
 
   postgres:
-    image: paradedb/paradedb:v0.22.2-pg17
+    # v0.22.2 针对 x86-64-v3(AVX2)，无 AVX2 的 CPU 会 SIGILL(132)
+    # v0.23+ 降为 x86-64-v2(SSE4.2)，兼容 Celeron/Atom 等低功耗 CPU
+    image: paradedb/paradedb:v0.24.2-pg17
     container_name: TreeRAG-postgres
+    # ParadeDB/PG 向量扩展需要足够 shared memory，过小会导致启动失败或 unhealthy
+    shm_size: 1gb
     environment:
-      - POSTGRES_USER=${DB_USER}
+      - POSTGRES_USER=${DB_USER:-postgres}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
-      - POSTGRES_DB=${DB_NAME}
+      - POSTGRES_DB=${DB_NAME:-TreeRAG}
     volumes:
       - postgres-data:/var/lib/postgresql/data
     networks:
       - TreeRAG-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER}"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB || exit 1",
+        ]
       interval: 10s
       timeout: 10s
-      retries: 5
-      start_period: 40s
+      retries: 12
+      start_period: 120s
     restart: unless-stopped
     stop_grace_period: 1m
 

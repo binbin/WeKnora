@@ -56,7 +56,7 @@ offline-intranet/
 | frontend | `tree-rag-ui:v0.8.25` | Web UI |
 | app | `tree-rag-app:v0.8.25` | API |
 | docreader | `tree-rag-docreader:v0.8.25` | 文档解析 |
-| postgres | `paradedb/paradedb:v0.22.2-pg17` | DB + 向量检索 |
+| postgres | `paradedb/paradedb:v0.24.2-pg17` | DB + 向量检索（需 CPU 支持 SSE4.2） |
 | redis | `redis:7.0-alpine` | 队列 / 流 |
 
 ---
@@ -201,6 +201,7 @@ docker compose down -v         # 危险：清空数据库与文件卷
 | 现象 | 处理 |
 |------|------|
 | `load-images` 报无 tar | 有网机未执行 `pack-images.sh`，或未拷贝 `images/` |
+| postgres `Illegal instruction` / exit 132 | 旧版 `v0.22.2` 需 AVX2；换 `v0.24.2-pg17`（需 SSE4.2）。部署机查：`grep -oE 'avx2\|sse4_2' /proc/cpuinfo \| sort -u` |
 | app 不健康 | `docker compose logs app`；检查 postgres/redis/docreader |
 | 模型 401 / 连不上 | 检查网关 IP、Key、容器出网；看 SSRF 白名单 |
 | 页面 502 | Nginx 是否指向 `127.0.0.1:18080`；`docker compose ps frontend` |

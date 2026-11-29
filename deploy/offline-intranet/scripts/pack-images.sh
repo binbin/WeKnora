@@ -27,7 +27,7 @@ APP_IMAGES=(
   "${REGISTRY}/${NAMESPACE}/tree-rag-docreader:${TAG}"
 )
 BASE_IMAGES=(
-  "paradedb/paradedb:v0.22.2-pg17"
+  "paradedb/paradedb:v0.24.2-pg17"
   "redis:7.0-alpine"
 )
 
