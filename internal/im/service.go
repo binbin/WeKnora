@@ -22,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
+	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/config"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/event"
@@ -1930,7 +1931,27 @@ func emptyIncomingMessageReply(msg *IncomingMessage) (string, bool) {
 	}
 }
 
+func filterIMAgentKnowledgeBaseIDs(
+	ctx context.Context,
+	kbService interfaces.KnowledgeBaseService,
+	agent *types.CustomAgent,
+) []string {
+	if agent == nil {
+		return nil
+	}
+	filtered := make([]string, 0, len(agent.Config.KnowledgeBases))
+	for _, kbID := range agent.Config.KnowledgeBases {
+		if service.AgentMayReadKnowledgeBase(ctx, kbService, agent, kbID) {
+			filtered = append(filtered, kbID)
+		}
+	}
+	return filtered
+}
+
 func (s *Service) persistIMLastRequestState(ctx context.Context, sessionID, agentID string, customAgent *types.CustomAgent, kbIDs []string) {
+	if len(kbIDs) == 0 {
+		kbIDs = filterIMAgentKnowledgeBaseIDs(ctx, s.kbService, customAgent)
+	}
 	state := buildIMLastRequestState(agentID, customAgent, kbIDs)
 	if err := s.sessionService.UpdateSessionLastRequestState(logger.CloneContext(context.WithoutCancel(ctx)), sessionID, state); err != nil {
 		logger.Warnf(ctx, "[IM] persist last_request_state failed for session %s: %v", sessionID, err)

@@ -6343,6 +6343,7 @@ export default {
       noKnowledgeBase: '不使用知识库',
       selectKnowledgeBases: '选择知识库',
       selectKnowledgeBasesDesc: '选择要关联的知识库（包括协作知识库）',
+      staleKnowledgeBasesWarn: '有 {count} 个已关联知识库当前组织不可见，对外检索已自动排除；配置仍保留，可手动移除',
       myKnowledgeBases: '我的知识库',
       sharedKnowledgeBases: '协作知识库',
       retrieveKBOnlyWhenMentioned: '仅在 {\'@\'} 提及时检索',

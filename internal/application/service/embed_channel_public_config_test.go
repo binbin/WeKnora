@@ -40,6 +40,39 @@ func TestResolveKnowledgeBaseIDsFromAgent(t *testing.T) {
 	}
 }
 
+func TestPublicConfigDropsKBOutsideAgentOrg(t *testing.T) {
+	ctx := types.WithPrincipal(
+		context.Background(),
+		types.Principal{Type: types.PrincipalEmbedChannel, ID: "5:ch-1"},
+	)
+	ctx = context.WithValue(ctx, types.TenantIDContextKey, uint64(5))
+	svc := &embedChannelService{
+		agentService: &stubAgentForEmbed{
+			agent: &types.CustomAgent{
+				TenantID:  5,
+				OrgUnitID: "city",
+				Config: types.CustomAgentConfig{
+					KBSelectionMode: "selected",
+					KnowledgeBases:  []string{"kb-city", "kb-county"},
+				},
+			},
+		},
+		kbService: &agentOrgReadableKBService{kbs: []*types.KnowledgeBase{
+			{ID: "kb-city", TenantID: 5, OrgUnitID: "city"},
+			{ID: "kb-county", TenantID: 5, OrgUnitID: "county"},
+		}},
+	}
+	cfg := svc.PublicConfig(ctx, &types.EmbedChannel{
+		ID:       "ch-1",
+		TenantID: 5,
+		AgentID:  "agent-1",
+		Name:     "Support",
+	})
+	if len(cfg.KnowledgeBaseIDs) != 1 || cfg.KnowledgeBaseIDs[0] != "kb-city" {
+		t.Fatalf("public config kb ids = %#v, want only kb-city", cfg.KnowledgeBaseIDs)
+	}
+}
+
 func TestPublicConfigUsesAgentKBs(t *testing.T) {
 	svc := &embedChannelService{
 		agentService: &stubAgentForEmbed{

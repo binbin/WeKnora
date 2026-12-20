@@ -1445,6 +1445,9 @@
                             </t-option>
                           </t-option-group>
                         </t-select>
+                        <p v-if="staleSelectedKbCount > 0" class="desc">
+                          {{ $t('agent.editor.staleKnowledgeBasesWarn', { count: staleSelectedKbCount }) }}
+                        </p>
                       </div>
                     </div>
 
@@ -2180,6 +2183,12 @@ const kbsInScope = computed(() => {
   if (kbSelectionMode.value === 'all') return kbOptions.value;
   const selectedIds = formData.value.config.knowledge_bases || [];
   return kbOptions.value.filter(kb => selectedIds.includes(kb.value));
+});
+
+const staleSelectedKbCount = computed(() => {
+  if (kbSelectionMode.value !== 'selected') return 0;
+  const optionIds = new Set(kbOptions.value.map(kb => kb.value));
+  return (formData.value.config.knowledge_bases || []).filter(id => !optionIds.has(id)).length;
 });
 
 // 是否存在至少一个启用了 RAG 能力的知识库（向量 or 关键词）

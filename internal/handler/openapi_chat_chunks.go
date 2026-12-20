@@ -1,9 +1,9 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/application/service"
@@ -13,18 +13,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const (
-	kbSelectionModeSelected = "selected"
-	kbSelectionModeNone     = "none"
-)
-
 // OpenAPIChunkHandler serves read-only chunk lookups for publish API keys, so
 // API clients can resolve the `<kb chunk_id=… />` citations returned by
 // /chat/completions without needing a workspace-level API key.
 type OpenAPIChunkHandler struct {
-	chunks     interfaces.ChunkService
-	knowledges interfaces.KnowledgeService
-	agents     interfaces.CustomAgentService
+	chunks         interfaces.ChunkService
+	knowledges     interfaces.KnowledgeService
+	agents         interfaces.CustomAgentService
+	knowledgeBases interfaces.KnowledgeBaseService
 }
 
 // NewOpenAPIChunkHandler constructs the publish-key chunk lookup handler.
@@ -32,11 +28,13 @@ func NewOpenAPIChunkHandler(
 	chunks interfaces.ChunkService,
 	knowledges interfaces.KnowledgeService,
 	agents interfaces.CustomAgentService,
+	knowledgeBases interfaces.KnowledgeBaseService,
 ) *OpenAPIChunkHandler {
 	return &OpenAPIChunkHandler{
-		chunks:     chunks,
-		knowledges: knowledges,
-		agents:     agents,
+		chunks:         chunks,
+		knowledges:     knowledges,
+		agents:         agents,
+		knowledgeBases: knowledgeBases,
 	}
 }
 
@@ -102,7 +100,7 @@ func (h *OpenAPIChunkHandler) GetChunk(c *gin.Context) {
 
 	// Out-of-scope chunks answer 404, same as missing ones, so a key cannot
 	// probe which chunk ids exist in other workspaces or knowledge bases.
-	if !openAPIChunkAllowed(pubCtx, agent, chunk) {
+	if !h.openAPIChunkAllowed(ctx, pubCtx, agent, chunk) {
 		writeOpenAPIChunkNotFound(c)
 		return
 	}
@@ -133,8 +131,10 @@ func (h *OpenAPIChunkHandler) knowledgeTitle(c *gin.Context, chunk *types.Chunk)
 }
 
 // openAPIChunkAllowed mirrors the embed channel scope rules: same workspace as
-// the key, and inside the knowledge bases the bound agent may search.
-func openAPIChunkAllowed(
+// the key, inside the knowledge bases the bound agent may search, and still
+// readable by the agent's current OrgUnit.
+func (h *OpenAPIChunkHandler) openAPIChunkAllowed(
+	ctx context.Context,
 	pubCtx types.AgentPublishAPIKeyContext,
 	agent *types.CustomAgent,
 	chunk *types.Chunk,
@@ -145,14 +145,9 @@ func openAPIChunkAllowed(
 	if chunk.TenantID != pubCtx.TenantID || agent.TenantID != pubCtx.TenantID {
 		return false
 	}
-	switch agent.Config.KBSelectionMode {
-	case kbSelectionModeNone:
-		return false
-	case kbSelectionModeSelected:
-		return slices.Contains(agent.Config.KnowledgeBases, chunk.KnowledgeBaseID)
-	default:
-		return true
-	}
+	return service.AgentMayReadKnowledgeBase(
+		ctx, h.knowledgeBases, agent, chunk.KnowledgeBaseID,
+	)
 }
 
 func writeOpenAPIChunkNotFound(c *gin.Context) {

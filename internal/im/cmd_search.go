@@ -6,7 +6,9 @@ import (
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/agent/tools"
+	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
@@ -48,9 +50,18 @@ func (c *SearchCommand) Execute(ctx context.Context, cmdCtx *CommandContext, arg
 	// resolveKnowledgeBasesFromAgent so that /search covers the same scope.
 	var kbIDs []string
 	if cmdCtx.CustomAgent != nil {
+		ctx = service.WithPublishAgentOrgUnit(ctx, cmdCtx.CustomAgent)
 		switch cmdCtx.CustomAgent.Config.KBSelectionMode {
 		case "all":
-			allKBs, err := c.kbService.ListKnowledgeBases(ctx)
+			var allKBs []*types.KnowledgeBase
+			var err error
+			if strings.TrimSpace(cmdCtx.CustomAgent.OrgUnitID) == "" {
+				allKBs, err = c.kbService.ListKnowledgeBasesByTenantID(
+					ctx, cmdCtx.CustomAgent.TenantID,
+				)
+			} else {
+				allKBs, err = c.kbService.ListKnowledgeBases(ctx)
+			}
 			if err == nil {
 				// Same capability filter as the QA pipeline's
 				// resolveKnowledgeBasesFromAgent (`all` branch) so `/search`
@@ -81,6 +92,13 @@ func (c *SearchCommand) Execute(ctx context.Context, cmdCtx *CommandContext, arg
 		default:
 			// Backward compatibility: fall back to configured list.
 			kbIDs = cmdCtx.CustomAgent.Config.KnowledgeBases
+		}
+		if strings.TrimSpace(cmdCtx.CustomAgent.OrgUnitID) != "" {
+			if filtered, filterErr := c.kbService.FilterReadableKnowledgeBaseIDs(
+				ctx, kbIDs,
+			); filterErr == nil {
+				kbIDs = filtered
+			}
 		}
 	}
 

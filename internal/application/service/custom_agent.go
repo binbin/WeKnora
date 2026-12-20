@@ -18,10 +18,10 @@ import (
 
 // Custom agent related errors
 var (
-	ErrAgentNotFound         = errors.New("agent not found")
-	ErrCannotModifyBuiltin   = errors.New("cannot modify built-in agent basic info")
-	ErrCannotDeleteBuiltin   = errors.New("cannot delete built-in agent")
-	ErrAgentNameRequired     = errors.New("agent name is required")
+	ErrAgentNotFound       = errors.New("agent not found")
+	ErrCannotModifyBuiltin = errors.New("cannot modify built-in agent basic info")
+	ErrCannotDeleteBuiltin = errors.New("cannot delete built-in agent")
+	ErrAgentNameRequired   = errors.New("agent name is required")
 	// ErrKnowledgeQAModelRequired is returned when create/update/copy lacks a
 	// usable KnowledgeQA (chat) model. Kept as ErrBuiltinModelRequired alias
 	// below for handler compatibility with older call sites.
@@ -619,6 +619,12 @@ func (s *customAgentService) getSuggestedQuestions(
 	if err != nil {
 		return nil, err
 	}
+	ctx = withPublishAgentOrgUnit(ctx, agent)
+	if _, hasCallerOrg := types.OrgUnitIDFromContext(ctx); !hasCallerOrg {
+		if orgUnitID := strings.TrimSpace(agent.OrgUnitID); orgUnitID != "" {
+			ctx = types.WithOrgUnitID(ctx, orgUnitID)
+		}
+	}
 
 	var curated []types.SuggestedQuestion
 	starterMode := types.SuggestionModeKnowledge
@@ -676,7 +682,13 @@ func (s *customAgentService) getSuggestedQuestions(
 		// Use agent's KB configuration
 		switch agent.Config.KBSelectionMode {
 		case "all":
-			kbs, err := s.kbService.ListKnowledgeBases(ctx)
+			var kbs []*types.KnowledgeBase
+			var err error
+			if shouldSkipLegacyPublishOrgFilter(ctx, agent) {
+				kbs, err = s.kbService.ListKnowledgeBasesByTenantID(ctx, agent.TenantID)
+			} else {
+				kbs, err = s.kbService.ListKnowledgeBases(ctx)
+			}
 			if err != nil {
 				logger.ErrorWithFields(ctx, err, map[string]interface{}{
 					"agent_id": agentID,
@@ -715,9 +727,13 @@ func (s *customAgentService) getSuggestedQuestions(
 	if err != nil {
 		return nil, err
 	}
-	effectiveKBIDs, err = s.kbService.FilterReadableKnowledgeBaseIDs(ctx, filteredKBIDs)
-	if err != nil {
-		return nil, err
+	if !shouldSkipLegacyPublishOrgFilter(ctx, agent) {
+		effectiveKBIDs, err = s.kbService.FilterReadableKnowledgeBaseIDs(ctx, filteredKBIDs)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		effectiveKBIDs = filteredKBIDs
 	}
 
 	if len(effectiveKBIDs) == 0 && len(knowledgeIDs) == 0 && len(resolvedTags.TagIDsByTenant) == 0 {

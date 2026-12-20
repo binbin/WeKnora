@@ -33,6 +33,10 @@ func (s *sessionService) resolveKnowledgeBases(
 			hasExplicitMention, customAgent.Config.RetrieveKBOnlyWhenMentioned, customAgent.Config.KBSelectionMode)
 	}
 
+	if customAgent != nil {
+		ctx = withPublishAgentOrgUnit(ctx, customAgent)
+	}
+
 	fromAgentPreset := false
 	if hasExplicitMention {
 		logger.Infof(ctx, "Using request-specified targets: kbs=%v, docs=%v", kbIDs, knowledgeIDs)
@@ -58,13 +62,11 @@ func (s *sessionService) resolveKnowledgeBases(
 	if err != nil {
 		return nil, nil, err
 	}
-	// Drop peer / descendant / unshared-ancestor KBs so @mentions and
-	// workspace agent selected lists cannot reference out-of-scope org units.
-	// Embed / IM callers have no OrgUnit (Viewer-like): re-applying the browse
-	// filter would strip every bound KB from the agent's preset. Same rationale
-	// as MCP ListMCPServicesByIDsForRuntime.
+	// Drop peer / descendant / unshared-ancestor KBs. Workspace callers use
+	// their active OrgUnit. Publish channels re-check against the agent's
+	// OrgUnit so KB moves take effect without republishing.
 	if s.knowledgeBaseService != nil &&
-		!(fromAgentPreset && shouldSkipCallerOrgKBBrowseFilter(ctx)) {
+		!(fromAgentPreset && shouldSkipLegacyPublishOrgFilter(ctx, customAgent)) {
 		kbIDs, err = s.knowledgeBaseService.FilterReadableKnowledgeBaseIDs(ctx, kbIDs)
 		if err != nil {
 			return nil, nil, err
@@ -73,17 +75,51 @@ func (s *sessionService) resolveKnowledgeBases(
 	return kbIDs, knowledgeIDs, nil
 }
 
-// shouldSkipCallerOrgKBBrowseFilter is true for publish/channel principals that
-// are not org-unit actors. Agent-preset KBs must still resolve for them.
-func shouldSkipCallerOrgKBBrowseFilter(ctx context.Context) bool {
+func isPublishChannelPrincipal(ctx context.Context) bool {
 	if types.IsEmbedPrincipal(ctx) {
 		return true
 	}
-	if principal, ok := types.PrincipalFromContext(ctx); ok &&
-		principal.Type == types.PrincipalIMUser {
-		return true
+	principal, ok := types.PrincipalFromContext(ctx)
+	if !ok {
+		return false
 	}
-	return false
+	return principal.Type == types.PrincipalIMUser ||
+		principal.Type == types.PrincipalAPIPublish
+}
+
+// withPublishAgentOrgUnit makes publish/embed/IM KB reads evaluate as the
+// bound agent's OrgUnit. Callers on those channels have no org of their own.
+func withPublishAgentOrgUnit(
+	ctx context.Context, agent *types.CustomAgent,
+) context.Context {
+	if agent == nil || !isPublishChannelPrincipal(ctx) {
+		return ctx
+	}
+	orgUnitID := strings.TrimSpace(agent.OrgUnitID)
+	if orgUnitID == "" {
+		return ctx
+	}
+	return types.WithOrgUnitID(ctx, orgUnitID)
+}
+
+// shouldSkipLegacyPublishOrgFilter keeps unbound historical agents working:
+// they have no OrgUnit to evaluate, and an empty caller unit would drop
+// every bound KB.
+func shouldSkipLegacyPublishOrgFilter(
+	ctx context.Context, agent *types.CustomAgent,
+) bool {
+	if !isPublishChannelPrincipal(ctx) {
+		return false
+	}
+	return agent == nil || strings.TrimSpace(agent.OrgUnitID) == ""
+}
+
+// WithPublishAgentOrgUnit stamps the bound agent's OrgUnit onto publish,
+// embed, and IM contexts so later KB reads follow current ownership.
+func WithPublishAgentOrgUnit(
+	ctx context.Context, agent *types.CustomAgent,
+) context.Context {
+	return withPublishAgentOrgUnit(ctx, agent)
 }
 
 func (s *sessionService) restrictTagScopesToAgentScope(

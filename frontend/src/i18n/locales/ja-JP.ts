@@ -1102,6 +1102,7 @@ export default {
       noKnowledgeBase: 'ナレッジベースなし',
       selectKnowledgeBases: 'ナレッジベースを選択',
       selectKnowledgeBasesDesc: '紐付けるナレッジベースを選択してください（共同利用のものを含む）',
+      staleKnowledgeBasesWarn: '関連付け済みのナレッジベース {count} 件は現在の組織から見えません。外部検索では除外されますが、設定は残るため手動で解除できます',
       myKnowledgeBases: '自分のナレッジベース',
       sharedKnowledgeBases: '共同利用のナレッジベース',
       retrieveKBOnlyWhenMentioned: '指定された場合のみ検索',

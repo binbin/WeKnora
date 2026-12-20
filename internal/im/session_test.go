@@ -1,13 +1,34 @@
 package im
 
 import (
+	"context"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
+
+type imOrgKBService struct {
+	interfaces.KnowledgeBaseService
+	kbs map[string]*types.KnowledgeBase
+}
+
+func (s *imOrgKBService) FilterReadableKnowledgeBaseIDs(
+	ctx context.Context, kbIDs []string,
+) ([]string, error) {
+	activeID, _ := types.OrgUnitIDFromContext(ctx)
+	out := make([]string, 0, len(kbIDs))
+	for _, id := range kbIDs {
+		kb := s.kbs[id]
+		if kb != nil && (kb.OrgUnitID == "" || kb.OrgUnitID == activeID) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
 
 func TestMakeUserKey_UserMode(t *testing.T) {
 	tests := []struct {
@@ -178,6 +199,36 @@ func TestBuildIMLastRequestStateFromAgent(t *testing.T) {
 	}
 	if !reflect.DeepEqual(state.KnowledgeBaseIDs, []string{"kb-agent"}) {
 		t.Fatalf("KnowledgeBaseIDs = %#v, want [kb-agent]", state.KnowledgeBaseIDs)
+	}
+}
+
+func TestFilterIMLastRequestStateDropsKBOutsideAgentOrg(t *testing.T) {
+	agent := &types.CustomAgent{
+		ID:        "agent-1",
+		TenantID:  10000,
+		OrgUnitID: "city",
+		Config: types.CustomAgentConfig{
+			KBSelectionMode: "selected",
+			KnowledgeBases:  []string{"kb-city", "kb-county"},
+		},
+	}
+	ctx := types.WithPrincipal(context.Background(), types.Principal{
+		Type: types.PrincipalIMUser, ID: "im-1",
+	})
+	ctx = context.WithValue(ctx, types.TenantIDContextKey, uint64(10000))
+	kbService := &imOrgKBService{kbs: map[string]*types.KnowledgeBase{
+		"kb-city":   {ID: "kb-city", TenantID: 10000, OrgUnitID: "city"},
+		"kb-county": {ID: "kb-county", TenantID: 10000, OrgUnitID: "county"},
+	}}
+
+	ids := filterIMAgentKnowledgeBaseIDs(ctx, kbService, agent)
+	if !reflect.DeepEqual(ids, []string{"kb-city"}) {
+		t.Fatalf("filtered kb ids = %#v, want [kb-city]", ids)
+	}
+
+	state := buildIMLastRequestState(agent.ID, agent, ids)
+	if !reflect.DeepEqual(state.KnowledgeBaseIDs, []string{"kb-city"}) {
+		t.Fatalf("KnowledgeBaseIDs = %#v, want [kb-city]", state.KnowledgeBaseIDs)
 	}
 }
 

@@ -114,6 +114,9 @@ func (s *sessionEmbedSvc) EmbedChunk(ctx context.Context, ch *types.EmbedChannel
 	}
 	return nil, nil
 }
+func (s *sessionEmbedSvc) EmbedFileAllowed(context.Context, *types.EmbedChannel, string) bool {
+	return true
+}
 func (s *sessionEmbedSvc) EmbedDisplayTitle(context.Context, *types.EmbedChannel) string {
 	return ""
 }

@@ -29,6 +29,8 @@ type embedChannelService struct {
 	repo         interfaces.EmbedChannelRepository
 	agentService interfaces.CustomAgentService
 	chunkService interfaces.ChunkService
+	kbService    interfaces.KnowledgeBaseService
+	fileBindings interfaces.MessageFileBindingLookup
 	redis        *redis.Client
 	// guestLinkRepo backs the dual lookup in LookupEnabledChannel: guest
 	// links and embed channels share the /api/v1/embed/{id}/... surface, so
@@ -42,6 +44,8 @@ func NewEmbedChannelService(
 	repo interfaces.EmbedChannelRepository,
 	agentService interfaces.CustomAgentService,
 	chunkService interfaces.ChunkService,
+	kbService interfaces.KnowledgeBaseService,
+	resourceCatalog interfaces.ResourceCatalog,
 	redisClient *redis.Client,
 	guestLinkRepo interfaces.GuestLinkChannelRepository,
 ) interfaces.EmbedChannelService {
@@ -49,6 +53,8 @@ func NewEmbedChannelService(
 		repo:          repo,
 		agentService:  agentService,
 		chunkService:  chunkService,
+		kbService:     kbService,
+		fileBindings:  messageFileBindingsFromCatalog(resourceCatalog),
 		redis:         redisClient,
 		guestLinkRepo: guestLinkRepo,
 	}
@@ -325,27 +331,14 @@ func (s *embedChannelService) chunkAllowedForEmbed(
 	if ch == nil || chunk.TenantID != ch.TenantID {
 		return false
 	}
-	allowedKBs := s.resolveKnowledgeBaseIDs(ctx, ch)
-	if len(allowedKBs) > 0 {
-		for _, kbID := range allowedKBs {
-			if kbID == chunk.KnowledgeBaseID {
-				return true
-			}
-		}
-		return false
-	}
+	ctx = contextWithChannelTenant(ctx, ch)
 	agent, err := s.agentService.GetAgentByID(ctx, ch.AgentID)
 	if err != nil || agent == nil {
 		return false
 	}
-	switch agent.Config.KBSelectionMode {
-	case "none":
-		return false
-	case "selected":
-		return false
-	default:
-		return true
-	}
+	return AgentMayReadKnowledgeBase(
+		ctx, s.kbService, agent, chunk.KnowledgeBaseID,
+	)
 }
 
 func (s *embedChannelService) SuggestedQuestions(
@@ -389,11 +382,74 @@ func (s *embedChannelService) resolveDisplayMeta(
 }
 
 func (s *embedChannelService) resolveKnowledgeBaseIDs(ctx context.Context, ch *types.EmbedChannel) []string {
+	ctx = contextWithChannelTenant(ctx, ch)
 	agent, err := s.agentService.GetAgentByID(ctx, ch.AgentID)
-	if err == nil && agent != nil && agent.Config.KBSelectionMode == "selected" {
-		return append([]string(nil), agent.Config.KnowledgeBases...)
+	if err != nil || agent == nil || agent.Config.KBSelectionMode != "selected" {
+		return nil
 	}
-	return nil
+	return filterKBIDsForAgentOrg(
+		ctx,
+		s.kbService,
+		agent,
+		append([]string(nil), agent.Config.KnowledgeBases...),
+	)
+}
+
+// EmbedFileAllowed reports whether an embed visitor may fetch a stored file.
+// Knowledge-bound files follow the same live org scope as citation chunks.
+// Unbound exports stay readable so chart images in replies keep working.
+func (s *embedChannelService) EmbedFileAllowed(
+	ctx context.Context, ch *types.EmbedChannel, reference string,
+) bool {
+	if ch == nil || strings.TrimSpace(reference) == "" {
+		return false
+	}
+	ctx = contextWithChannelTenant(ctx, ch)
+	kbIDs, err := s.knowledgeBaseIDsForEmbedFile(ctx, ch.TenantID, reference)
+	if err != nil {
+		return false
+	}
+	if len(kbIDs) == 0 {
+		return true
+	}
+	agent, err := s.agentService.GetAgentByID(ctx, ch.AgentID)
+	if err != nil || agent == nil {
+		return false
+	}
+	for _, kbID := range kbIDs {
+		if AgentMayReadKnowledgeBase(ctx, s.kbService, agent, kbID) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *embedChannelService) knowledgeBaseIDsForEmbedFile(
+	ctx context.Context, tenantID uint64, reference string,
+) ([]string, error) {
+	if s.fileBindings == nil {
+		if _, isResource := types.ParseResourcePath(reference); isResource {
+			return nil, errors.New("embed file bindings unavailable")
+		}
+		return nil, nil
+	}
+	bindings, err := s.fileBindings.GetMessageFileBindings(
+		ctx, tenantID, reference, "",
+	)
+	if err != nil {
+		return nil, err
+	}
+	if bindings == nil {
+		return nil, nil
+	}
+	return bindings.KnowledgeBaseIDs, nil
+}
+
+func messageFileBindingsFromCatalog(
+	catalog interfaces.ResourceCatalog,
+) interfaces.MessageFileBindingLookup {
+	lookup, _ := catalog.(interfaces.MessageFileBindingLookup)
+	return lookup
 }
 
 func (s *embedChannelService) ensureAgentOwned(ctx context.Context, tenantID uint64, agentID string) (*types.CustomAgent, error) {

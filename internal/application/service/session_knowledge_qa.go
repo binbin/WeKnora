@@ -359,12 +359,13 @@ func (s *sessionService) resolveKnowledgeBasesFromAgent(
 			return tools.KBSatisfiesAgentRequirements(kb.Capabilities(), customAgent.Config.AgentMode, customAgent.Config.AllowedTools)
 		}
 
-		// Workspace callers use the org-scoped list. Embed / IM have no
-		// OrgUnit, so ListKnowledgeBases would drop every bound KB — load the
-		// agent tenant's full set instead.
+		// Workspace callers use the caller OrgUnit. Publish channels stamp
+		// the agent's OrgUnit first so all-mode tracks current KB ownership.
+		// Legacy agents without an OrgUnit still load the tenant-wide set.
+		ctx = withPublishAgentOrgUnit(ctx, customAgent)
 		var allKBs []*types.KnowledgeBase
 		var err error
-		if shouldSkipCallerOrgKBBrowseFilter(ctx) {
+		if shouldSkipLegacyPublishOrgFilter(ctx, customAgent) {
 			allKBs, err = s.knowledgeBaseService.ListKnowledgeBasesByTenantID(
 				ctx, customAgent.TenantID,
 			)

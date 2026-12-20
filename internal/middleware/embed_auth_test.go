@@ -123,6 +123,12 @@ func (f *fakeEmbedChannelService) EmbedChunk(
 	return nil, nil
 }
 
+func (f *fakeEmbedChannelService) EmbedFileAllowed(
+	ctx context.Context, ch *types.EmbedChannel, reference string,
+) bool {
+	return true
+}
+
 func (f *fakeEmbedChannelService) IssuePreviewSession(
 	ctx context.Context, tenantID uint64, channelID string,
 ) (string, int, error) {

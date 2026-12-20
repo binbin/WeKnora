@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -31,9 +32,10 @@ const (
 
 // OpenAPIChatHandler serves OpenAI-compatible chat completions for publish keys.
 type OpenAPIChatHandler struct {
-	sessions interfaces.SessionService
-	messages interfaces.MessageService
-	agents   interfaces.CustomAgentService
+	sessions       interfaces.SessionService
+	messages       interfaces.MessageService
+	agents         interfaces.CustomAgentService
+	knowledgeBases interfaces.KnowledgeBaseService
 }
 
 // NewOpenAPIChatHandler constructs the OpenAI-compatible chat completions handler.
@@ -41,11 +43,13 @@ func NewOpenAPIChatHandler(
 	sessions interfaces.SessionService,
 	messages interfaces.MessageService,
 	agents interfaces.CustomAgentService,
+	knowledgeBases interfaces.KnowledgeBaseService,
 ) *OpenAPIChatHandler {
 	return &OpenAPIChatHandler{
-		sessions: sessions,
-		messages: messages,
-		agents:   agents,
+		sessions:       sessions,
+		messages:       messages,
+		agents:         agents,
+		knowledgeBases: knowledgeBases,
 	}
 }
 
@@ -631,7 +635,9 @@ func (h *OpenAPIChatHandler) resolveOpenAPISession(
 		sessionID = strings.TrimSpace(req.ChatID)
 	}
 	ownerID := types.SessionOwnerIDFromContext(ctx)
-	state := buildOpenAPILastRequestState(pubCtx.AgentID, agent)
+	state := buildOpenAPILastRequestState(
+		pubCtx.AgentID, agent, h.knowledgeBases, ctx,
+	)
 
 	if sessionID == "" {
 		created, err := h.sessions.CreateSession(ctx, &types.Session{
@@ -680,7 +686,10 @@ func (h *OpenAPIChatHandler) resolveOpenAPISession(
 }
 
 func buildOpenAPILastRequestState(
-	agentID string, agent *types.CustomAgent,
+	agentID string,
+	agent *types.CustomAgent,
+	kbService interfaces.KnowledgeBaseService,
+	ctx context.Context,
 ) *types.SessionLastRequestState {
 	state := &types.SessionLastRequestState{AgentID: agentID}
 	if agent == nil {
@@ -692,12 +701,28 @@ func buildOpenAPILastRequestState(
 	state.AgentEnabled = agent.IsAgentMode()
 	state.ModelID = agent.Config.ModelID
 	state.WebSearchEnabled = agent.Config.WebSearchEnabled
-	if len(agent.Config.KnowledgeBases) > 0 {
-		state.KnowledgeBaseIDs = append(
-			[]string(nil), agent.Config.KnowledgeBases...,
-		)
-	}
+	state.KnowledgeBaseIDs = filterOpenAPIAgentKnowledgeBaseIDs(ctx, kbService, agent)
 	return state
+}
+
+func filterOpenAPIAgentKnowledgeBaseIDs(
+	ctx context.Context,
+	kbService interfaces.KnowledgeBaseService,
+	agent *types.CustomAgent,
+) []string {
+	if agent == nil {
+		return nil
+	}
+	filtered := make([]string, 0, len(agent.Config.KnowledgeBases))
+	for _, kbID := range agent.Config.KnowledgeBases {
+		if service.AgentMayReadKnowledgeBase(ctx, kbService, agent, kbID) {
+			filtered = append(filtered, kbID)
+		}
+	}
+	if len(filtered) == 0 {
+		return nil
+	}
+	return filtered
 }
 
 func (h *OpenAPIChatHandler) runNonStreamQA(

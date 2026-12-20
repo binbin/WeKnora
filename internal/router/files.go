@@ -153,6 +153,28 @@ func streamStoredFile(c *gin.Context, reader io.ReadCloser, contentType string, 
 	}
 }
 
+func newEmbedFileServeHandler(
+	embedService interfaces.EmbedChannelService,
+	globalFileService interfaces.FileService,
+	storageResolver interfaces.StorageBackendResolver,
+	resourceCatalogs ...interfaces.ResourceCatalog,
+) gin.HandlerFunc {
+	serve := newFileServeHandler(globalFileService, storageResolver, resourceCatalogs...)
+	return func(c *gin.Context) {
+		filePath, ok := requireFilePathQuery(c)
+		if !ok {
+			return
+		}
+		ch, found := middleware.EmbedChannelFromContext(c.Request.Context())
+		if !found || ch == nil || embedService == nil ||
+			!embedService.EmbedFileAllowed(c.Request.Context(), ch, filePath) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "file not found"})
+			return
+		}
+		serve(c)
+	}
+}
+
 // newFileServeHandler builds the file-proxy handler. It reads the tenant from
 // the request context (set by whichever auth middleware precedes it), so the
 // same handler backs both the authenticated /files route and the embed route

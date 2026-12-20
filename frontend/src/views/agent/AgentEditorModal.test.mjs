@@ -38,3 +38,9 @@ test('shows a post-create hint after the first successful save', () => {
   assert.match(source, /settings-footer-note/)
   assert.match(source, /agent\.editor\.postCreateHint\.title/)
 })
+
+test('warns when selected knowledge bases are no longer visible', () => {
+  assert.match(source, /const staleSelectedKbCount = computed/)
+  assert.match(source, /agent\.editor\.staleKnowledgeBasesWarn/)
+  assert.doesNotMatch(source, /knowledge_bases\s*=\s*knowledge_bases\.filter/)
+})

@@ -1106,6 +1106,7 @@ export default {
       noKnowledgeBase: 'No Knowledge Base',
       selectKnowledgeBases: 'Select Knowledge Bases',
       selectKnowledgeBasesDesc: 'Select knowledge bases to associate (including collaborative ones)',
+      staleKnowledgeBasesWarn: '{count} associated knowledge base(s) are not visible to the current organization. External retrieval already skips them; the association is kept until you remove it',
       myKnowledgeBases: 'My Knowledge Bases',
       sharedKnowledgeBases: 'Collaborative Knowledge Bases',
       retrieveKBOnlyWhenMentioned: 'Retrieve Only When Mentioned',

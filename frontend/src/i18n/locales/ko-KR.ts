@@ -6144,6 +6144,7 @@ export default {
       noKnowledgeBase: '지식베이스를 사용하지 않음',
       selectKnowledgeBases: '지식베이스 선택',
       selectKnowledgeBasesDesc: '연결할 지식베이스 선택(협업 지식베이스 포함)',
+      staleKnowledgeBasesWarn: '연결된 지식베이스 {count}개가 현재 조직에서 보이지 않습니다. 외부 검색에서는 이미 제외되며, 설정은 유지되므로 직접 제거할 수 있습니다',
       myKnowledgeBases: '내 지식베이스',
       sharedKnowledgeBases: '협업 지식베이스',
       retrieveKBOnlyWhenMentioned: '언급된 경우에만 검색',

@@ -242,6 +242,7 @@ func TestOpenAPIChatCompletionsUnauthorized(t *testing.T) {
 		&openAPIFakeSessionService{},
 		&openAPIFakeMessageService{},
 		&openAPIFakeAgentService{agent: openAPITestAgent()},
+		nil,
 	)
 	router := newOpenAPITestRouter(
 		t,
@@ -266,6 +267,7 @@ func TestOpenAPIChatCompletionsEmptyMessages(t *testing.T) {
 		&openAPIFakeSessionService{},
 		&openAPIFakeMessageService{},
 		&openAPIFakeAgentService{agent: openAPITestAgent()},
+		nil,
 	)
 	router := newOpenAPITestRouter(
 		t,
@@ -288,6 +290,7 @@ func TestOpenAPIChatCompletionsWrongAgentID(t *testing.T) {
 		&openAPIFakeSessionService{},
 		&openAPIFakeMessageService{},
 		&openAPIFakeAgentService{agent: openAPITestAgent()},
+		nil,
 	)
 	router := newOpenAPITestRouter(
 		t,
@@ -314,6 +317,7 @@ func TestOpenAPIChatCompletionsNonStreamOK(t *testing.T) {
 		sessions,
 		&openAPIFakeMessageService{},
 		&openAPIFakeAgentService{agent: openAPITestAgent()},
+		nil,
 	)
 	router := newOpenAPITestRouter(
 		t,
@@ -356,6 +360,7 @@ func TestOpenAPIChatCompletionsStreamOK(t *testing.T) {
 		sessions,
 		&openAPIFakeMessageService{},
 		&openAPIFakeAgentService{agent: openAPITestAgent()},
+		nil,
 	)
 	router := newOpenAPITestRouter(
 		t,
@@ -387,6 +392,27 @@ func TestOpenAPIChatCompletionsStreamOK(t *testing.T) {
 	require.Contains(t, body, `"finish_reason":"stop"`)
 	require.Contains(t, body, `"session_id"`)
 	require.NotNil(t, sessions.created)
+}
+
+func TestBuildOpenAPILastRequestStateDropsKBOutsideAgentOrg(t *testing.T) {
+	agent := openAPITestAgent()
+	agent.OrgUnitID = "city"
+	agent.Config.KBSelectionMode = "selected"
+	agent.Config.KnowledgeBases = []string{"kb-city", "kb-county"}
+	ctx := types.WithPrincipal(context.Background(), types.Principal{
+		Type: types.PrincipalAPIPublish, ID: "2",
+	})
+	ctx = context.WithValue(ctx, types.TenantIDContextKey, testOpenAPITenantID)
+	state := buildOpenAPILastRequestState(
+		agent.ID,
+		agent,
+		&openAPIOrgKBService{kbs: map[string]*types.KnowledgeBase{
+			"kb-city":   {ID: "kb-city", TenantID: testOpenAPITenantID, OrgUnitID: "city"},
+			"kb-county": {ID: "kb-county", TenantID: testOpenAPITenantID, OrgUnitID: "county"},
+		}},
+		ctx,
+	)
+	require.Equal(t, []string{"kb-city"}, state.KnowledgeBaseIDs)
 }
 
 func assertOpenAPIChatError(t *testing.T, body []byte, code string) {

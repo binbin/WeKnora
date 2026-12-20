@@ -131,7 +131,7 @@ type RouterParams struct {
 	OrganizationHandler          *handler.OrganizationHandler
 	OrgUnitHandler               *handler.OrgUnitHandler
 	IMHandler                    *handler.IMHandler
-	WeChatOAHandler               *handler.WeChatOAHandler
+	WeChatOAHandler              *handler.WeChatOAHandler
 	EmbedChannelHandler          *handler.EmbedChannelHandler
 	EmbedChannelService          interfaces.EmbedChannelService
 	GuestLinkChannelHandler      *handler.GuestLinkChannelHandler
@@ -443,7 +443,6 @@ func RegisterAuthRoutes(r *gin.RouterGroup, handler *handler.AuthHandler, g *rba
 	r.POST("/auth/change-password", handler.ChangePassword)
 }
 
-
 // RegisterOrgUnitRoutes registers tenant-scoped administrative hierarchy
 // routes (省/市/县 OrgUnit). Orthogonal to /organizations (SharedSpace).
 func RegisterOrgUnitRoutes(
@@ -518,7 +517,9 @@ func RegisterEmbedPublicRoutes(
 		// Serve images embedded in bot replies (e.g. chart exports). EmbedAuth
 		// injects the channel's tenant, and the handler enforces that the
 		// requested path belongs to that tenant.
-		embed.GET("/files", newFileServeHandler(fileService, storageResolver, resourceCatalogs...))
+		embed.GET("/files", newEmbedFileServeHandler(
+			embedService, fileService, storageResolver, resourceCatalogs...,
+		))
 	}
 }
 
@@ -623,7 +624,6 @@ func RegisterIMChannelRoutes(r *gin.RouterGroup, imHandler *handler.IMHandler, o
 		channels.DELETE("/:id", g.OwnerOrSystemAdmin(), imHandler.DeleteIMChannel)
 		channels.POST("/:id/toggle", g.OwnerOrSystemAdmin(), imHandler.ToggleIMChannel)
 	}
-
 
 	// WeChat Official Account Cloud pre-auth bind
 	if oaHandler != nil {

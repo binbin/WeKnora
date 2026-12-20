@@ -64,6 +64,9 @@ func (f *exchangeEmbedSvc) SuggestedQuestions(context.Context, *types.EmbedChann
 func (f *exchangeEmbedSvc) EmbedChunk(context.Context, *types.EmbedChannel, string) (*types.Chunk, error) {
 	return nil, nil
 }
+func (f *exchangeEmbedSvc) EmbedFileAllowed(context.Context, *types.EmbedChannel, string) bool {
+	return true
+}
 func (f *exchangeEmbedSvc) EmbedDisplayTitle(context.Context, *types.EmbedChannel) string {
 	return "AI Assistant"
 }

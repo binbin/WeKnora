@@ -121,3 +121,101 @@ func TestChunkAllowedForEmbedAllModePermitsInTenant(t *testing.T) {
 		t.Fatal("all-mode agent should permit in-tenant chunks")
 	}
 }
+
+func embedOrgCtx() context.Context {
+	ctx := types.WithPrincipal(
+		context.Background(),
+		types.Principal{Type: types.PrincipalEmbedChannel, ID: "5:ch-1"},
+	)
+	return context.WithValue(ctx, types.TenantIDContextKey, uint64(5))
+}
+
+func newEmbedChunkServiceWithKBs(
+	agent *types.CustomAgent,
+	chunks map[string]*types.Chunk,
+	kbs []*types.KnowledgeBase,
+) *embedChannelService {
+	svc := newEmbedChunkService(agent, chunks)
+	svc.kbService = &agentOrgReadableKBService{kbs: kbs}
+	return svc
+}
+
+func TestChunkAllowedForEmbedKeepsKBInAgentOrg(t *testing.T) {
+	svc := newEmbedChunkServiceWithKBs(
+		&types.CustomAgent{
+			TenantID:  5,
+			OrgUnitID: "city",
+			Config: types.CustomAgentConfig{
+				KBSelectionMode: "selected",
+				KnowledgeBases:  []string{"kb-city"},
+			},
+		},
+		map[string]*types.Chunk{
+			"chunk-city": {ID: "chunk-city", TenantID: 5, KnowledgeBaseID: "kb-city"},
+		},
+		[]*types.KnowledgeBase{
+			{ID: "kb-city", TenantID: 5, OrgUnitID: "city"},
+			{ID: "kb-county", TenantID: 5, OrgUnitID: "county"},
+		},
+	)
+	ch := &types.EmbedChannel{ID: "ch-1", TenantID: 5, AgentID: "agent-1"}
+	chunk := &types.Chunk{ID: "chunk-city", TenantID: 5, KnowledgeBaseID: "kb-city"}
+
+	if !svc.chunkAllowedForEmbed(embedOrgCtx(), ch, chunk) {
+		t.Fatal("chunk in agent org should stay readable")
+	}
+}
+
+func TestChunkAllowedForEmbedDropsKBAfterOrgMove(t *testing.T) {
+	svc := newEmbedChunkServiceWithKBs(
+		&types.CustomAgent{
+			TenantID:  5,
+			OrgUnitID: "city",
+			Config: types.CustomAgentConfig{
+				KBSelectionMode: "selected",
+				KnowledgeBases:  []string{"kb-county"},
+			},
+		},
+		map[string]*types.Chunk{
+			"chunk-county": {ID: "chunk-county", TenantID: 5, KnowledgeBaseID: "kb-county"},
+		},
+		[]*types.KnowledgeBase{
+			{ID: "kb-city", TenantID: 5, OrgUnitID: "city"},
+			{ID: "kb-county", TenantID: 5, OrgUnitID: "county"},
+		},
+	)
+	ch := &types.EmbedChannel{ID: "ch-1", TenantID: 5, AgentID: "agent-1"}
+	chunk := &types.Chunk{ID: "chunk-county", TenantID: 5, KnowledgeBaseID: "kb-county"}
+
+	if svc.chunkAllowedForEmbed(embedOrgCtx(), ch, chunk) {
+		t.Fatal("chunk must be denied after KB left agent org")
+	}
+
+	_, err := svc.EmbedChunk(embedOrgCtx(), ch, "chunk-county")
+	if !errors.Is(err, ErrEmbedChunkForbidden) {
+		t.Fatalf("EmbedChunk() = %v, want ErrEmbedChunkForbidden", err)
+	}
+}
+
+func TestChunkAllowedForEmbedAllModeDropsUnreadableOrgKB(t *testing.T) {
+	svc := newEmbedChunkServiceWithKBs(
+		&types.CustomAgent{
+			TenantID:  5,
+			OrgUnitID: "city",
+			Config:    types.CustomAgentConfig{KBSelectionMode: "all"},
+		},
+		map[string]*types.Chunk{
+			"chunk-county": {ID: "chunk-county", TenantID: 5, KnowledgeBaseID: "kb-county"},
+		},
+		[]*types.KnowledgeBase{
+			{ID: "kb-city", TenantID: 5, OrgUnitID: "city"},
+			{ID: "kb-county", TenantID: 5, OrgUnitID: "county"},
+		},
+	)
+	ch := &types.EmbedChannel{ID: "ch-1", TenantID: 5, AgentID: "agent-1"}
+	chunk := &types.Chunk{ID: "chunk-county", TenantID: 5, KnowledgeBaseID: "kb-county"}
+
+	if svc.chunkAllowedForEmbed(embedOrgCtx(), ch, chunk) {
+		t.Fatal("all-mode must not expose KBs outside the agent org")
+	}
+}
